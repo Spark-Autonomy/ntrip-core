@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Depend on `webpki-roots` 1.x instead of the 0.26 compatibility shim, so downstream lockfiles pick up root-store fixes directly.
+- Build the TLS client config with `ClientConfig::builder_with_provider()`, which replaces `ClientConfig::builder()`, deprecated in rustls 0.23.49. The process-default crypto provider is used when one is installed, otherwise aws-lc-rs.
+- Correct the docs and log message that said "system root certificates": the bundled Mozilla roots from `webpki-roots` are used.
+
 ## [0.2.0] - 2026-01-10
 
 ### Added

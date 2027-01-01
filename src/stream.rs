@@ -39,7 +39,7 @@ impl NtripStream {
             debug!("TLS: Using insecure configuration (certificate verification disabled)");
             create_insecure_tls_config()
         } else {
-            debug!("TLS: Using secure configuration with system root certificates");
+            debug!("TLS: Using secure configuration with bundled webpki root certificates");
             create_tls_config()
         }?;
 
@@ -65,12 +65,32 @@ impl NtripStream {
     }
 }
 
-/// Create a TLS configuration with system root certificates.
+/// Start a client config builder with the process-default crypto provider,
+/// falling back to aws-lc-rs when the application has not installed one.
+fn client_config_builder() -> Result<
+    tokio_rustls::rustls::ConfigBuilder<ClientConfig, tokio_rustls::rustls::WantsVerifier>,
+    Error,
+> {
+    use tokio_rustls::rustls::crypto::{aws_lc_rs, CryptoProvider};
+
+    let provider = CryptoProvider::get_default()
+        .cloned()
+        .unwrap_or_else(|| Arc::new(aws_lc_rs::default_provider()));
+
+    ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| Error::TlsError {
+            message: format!("TLS configuration failed: {}", e),
+        })
+}
+
+/// Create a TLS configuration that trusts the Mozilla root certificates bundled
+/// in `webpki-roots`. The operating system certificate store is not used.
 fn create_tls_config() -> Result<ClientConfig, Error> {
     let mut root_store = RootCertStore::empty();
     root_store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
 
-    let config = ClientConfig::builder()
+    let config = client_config_builder()?
         .with_root_certificates(root_store)
         .with_no_client_auth();
 
@@ -135,7 +155,7 @@ fn create_insecure_tls_config() -> Result<ClientConfig, Error> {
         }
     }
 
-    let config = ClientConfig::builder()
+    let config = client_config_builder()?
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(NoVerifier))
         .with_no_client_auth();
